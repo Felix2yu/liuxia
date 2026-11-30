@@ -12,13 +12,22 @@ import (
 	"time"
 )
 
-func omTestTimes() []string {
-	start := time.Date(2026, 11, 23, 0, 0, 0, 0, time.UTC)
+// omTestStart 返回 UTC 当天零点。fixture 日期保持相对于运行日，
+// 避免 FetchData 依赖当前日期时因写死日期过期而失败（时间炸弹）。
+func omTestStart() time.Time {
+	return time.Now().UTC().Truncate(24 * time.Hour)
+}
+
+func omTestTimesFrom(start time.Time) []string {
 	out := make([]string, 72)
 	for i := range out {
 		out[i] = start.Add(time.Duration(i) * time.Hour).Format("2006-01-02T15:04")
 	}
 	return out
+}
+
+func omTestTimes() []string {
+	return omTestTimesFrom(omTestStart())
 }
 
 func omTestArray(size, index int, value float64) []*float64 {
@@ -29,12 +38,16 @@ func omTestArray(size, index int, value float64) []*float64 {
 
 func omTestServer(t *testing.T) *httptest.Server {
 	t.Helper()
-	times := omTestTimes()
-	const eventIdx = 34
+	start := omTestStart()
+	times := omTestTimesFrom(start)
+	const eventIdx = 34 // start+34h = 明天 10:00 UTC
+	day := func(offset int) string {
+		return start.AddDate(0, 0, offset).Format("2006-01-02")
+	}
 	daily := omDaily{
-		Time:    []string{"2026-11-22", "2026-11-23", "2026-11-24", "2026-11-25"},
-		Sunrise: []string{"2026-11-22T01:00", "2026-11-23T01:00", "2026-11-24T01:00", "2026-11-25T01:00"},
-		Sunset:  []string{"2026-11-22T10:00", "2026-11-23T10:00", "2026-11-24T10:00", "2026-11-25T10:00"},
+		Time:    []string{day(-1), day(0), day(1), day(2)},
+		Sunrise: []string{day(-1) + "T01:00", day(0) + "T01:00", day(1) + "T01:00", day(2) + "T01:00"},
+		Sunset:  []string{day(-1) + "T10:00", day(0) + "T10:00", day(1) + "T10:00", day(2) + "T10:00"},
 	}
 	cloudHourly := omHourly{
 		Time:           times,
@@ -134,7 +147,8 @@ func TestFetchGlowData(t *testing.T) {
 	defer server.Close()
 	wp, _ := omTestPredictor(t, server, false)
 
-	got := wp.fetchGlowData("北京", "GFS", "2026-11-24", false, time.Now())
+	date := omTestStart().AddDate(0, 0, 1).Format("2006-01-02")
+	got := wp.fetchGlowData("北京", "GFS", date, false, time.Now())
 	if got == nil {
 		t.Fatal("fetchGlowData 返回 nil")
 	}
@@ -147,7 +161,7 @@ func TestFetchGlowData(t *testing.T) {
 	if got.Level != 5 || got.Grade != "大烧" {
 		t.Errorf("等级异常: level=%d grade=%s", got.Level, got.Grade)
 	}
-	if got.DateStr != "2026-11-24" || got.TimeStr != "10:00" {
+	if got.DateStr != date || got.TimeStr != "10:00" {
 		t.Errorf("事件时间异常: %s %s", got.DateStr, got.TimeStr)
 	}
 	if got.AODNum == nil || *got.AODNum != 0.2 {
@@ -163,7 +177,8 @@ func TestBuildGlowResponseStoresScore(t *testing.T) {
 	defer server.Close()
 	wp, store := omTestPredictor(t, server, true)
 
-	lines, priority, hasData := wp.buildGlowResponse("北京", []string{"GFS"}, false, time.Now(), "evening", []string{"2026-11-24"})
+	date := omTestStart().AddDate(0, 0, 1).Format("2006-01-02")
+	lines, priority, hasData := wp.buildGlowResponse("北京", []string{"GFS"}, false, time.Now(), "evening", []string{date})
 	if !hasData {
 		t.Fatal("buildGlowResponse 无数据")
 	}
@@ -173,7 +188,7 @@ func TestBuildGlowResponseStoresScore(t *testing.T) {
 	if len(lines) == 0 {
 		t.Error("推送内容为空")
 	}
-	records, err := store.QueryRecords("北京", "evening", "2026-11-24", "2026-11-24")
+	records, err := store.QueryRecords("北京", "evening", date, date)
 	if err != nil {
 		t.Fatal(err)
 	}

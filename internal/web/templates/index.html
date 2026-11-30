@@ -1588,13 +1588,15 @@
   .cal-wrap {
     overflow-x: auto;
     padding-bottom: 4px;
+    /* 固定格边长：避免列宽用 1fr 时，少量周数把方块撑成几百像素高 */
+    --cal-cell-size: 16px;
   }
 
   .cal-grid {
     display: grid;
     grid-auto-rows: auto;
     gap: 3px;
-    min-width: 520px;
+    width: max-content;
   }
 
   .cal-month {
@@ -1615,10 +1617,10 @@
   }
 
   .cal-cell {
-    aspect-ratio: 1 / 1;
+    width: var(--cal-cell-size);
+    height: var(--cal-cell-size);
     border-radius: 3px;
     background: var(--bg-tertiary);
-    min-height: 14px;
   }
 
   .cal-cell.blank {
@@ -4042,7 +4044,7 @@ function renderCalendar(records) {
   while (cur <= end) { weeks.push(new Date(cur)); cur.setDate(cur.getDate() + 7); }
 
   const WD = ['一', '二', '三', '四', '五', '六', '日'];
-  let html = '<div class="cal-wrap"><div class="cal-grid" style="grid-template-columns: 26px repeat(' + weeks.length + ', minmax(0, 1fr));">';
+  let html = '<div class="cal-wrap"><div class="cal-grid" style="grid-template-columns: 26px repeat(' + weeks.length + ', var(--cal-cell-size));">';
 
   html += '<div></div>';
   let lastMonth = -1;
