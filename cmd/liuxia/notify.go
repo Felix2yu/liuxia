@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"log"
+	"net/url"
 	"strings"
 
 	apprise "github.com/unraid/apprise-go"
@@ -45,6 +46,21 @@ func stripMarkdown(s string) string {
 	return strings.Join(result, "\n")
 }
 
+// applyMarkdownFormat 为支持 format 查询参数的目标（如 ntfy）追加 format=markdown。
+// apprise-go 的 ntfy 插件只从 URL 查询参数读取格式，WithInputFormat 对其无效。
+func applyMarkdownFormat(rawURL string) string {
+	u, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil || u.Scheme == "" {
+		return rawURL
+	}
+	q := u.Query()
+	if q.Get("format") == "" {
+		q.Set("format", "markdown")
+		u.RawQuery = q.Encode()
+	}
+	return u.String()
+}
+
 // AppriseNotifier 基于 apprise-go 的通知实现
 type AppriseNotifier struct {
 	PushURL string
@@ -70,6 +86,9 @@ func (s *AppriseNotifier) Send(title, body string, priority int, tags []string, 
 	opts = append(opts, apprise.WithTitle(title))
 	if markdown {
 		opts = append(opts, apprise.WithInputFormat("markdown"))
+		for i, u := range urls {
+			urls[i] = applyMarkdownFormat(u)
+		}
 	} else {
 		message = stripMarkdown(message)
 	}
