@@ -5,7 +5,7 @@ go 1.27
 require (
 	github.com/robfig/cron/v3 v3.0.1
 	github.com/unraid/apprise-go v0.4.1
-	modernc.org/sqlite v1.63.0
+	modernc.org/sqlite v1.64.0
 )
 
 require (
